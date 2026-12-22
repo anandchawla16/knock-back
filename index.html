@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Knock back</title>
-<meta name="claude:search" content="An interactive 3D toy: a speckled egg sits in a bright studio and something inside knocks back. The visitor taps rhythms on the shell, it cracks and hatches a furry creature whose legs, eyes, fur and name come from those rhythms, then dances, purrs and copies taps. Generative art, virtual pet, music toy, creative coding, WebGL.">
+<meta name="claude:search" content="An interactive 3D toy: a speckled egg sits in a bright studio and something inside knocks back. The visitor taps rhythms on the shell, it cracks and hatches a furry creature whose legs, eyes, horns, fur and name come from those rhythms, then dances, purrs and copies taps. Generative art, virtual pet, music toy, creative coding, WebGL.">
 <meta name="description" content="Something is inside the egg. Knock, and it knocks back. The rhythm you play becomes the creature that hatches.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;800&display=swap">
@@ -28,21 +28,26 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
 #beat{height:18px;display:flex;align-items:center;justify-content:center}
 #beat i{width:14px;height:14px;border-radius:50%;background:var(--ink);animation:pop .25s}
 #beat.its i{background:none;border:3px solid var(--ink)}
+#turn{border:3px solid var(--ink);border-radius:20px;padding:4px 16px;font-weight:800;line-height:1.3}
+#turn.yours{background:var(--ink);color:#fff}.night #turn.yours{color:#210f1c}
+#turn.nudge{animation:nudge .35s}
+@keyframes nudge{30%{transform:translateX(-9px)}70%{transform:translateX(9px)}}
 #send{pointer-events:auto;background:var(--ink)!important;color:#fff;padding:10px 24px}
 .night #send{color:#210f1c}
 [hidden]{display:none!important}
 @keyframes pop{from{transform:scale(2.2)}}
-@media(max-width:480px){header{padding:10px 8px 10px 16px}button{padding:8px 10px}body{font-size:16px}}
-@media(prefers-reduced-motion:reduce){#beat i{animation:none}}
+@media(max-width:480px){header{padding:10px 8px 10px 16px;gap:4px}h1{font-size:17px;overflow-wrap:anywhere}nav{flex:none;gap:0}button{padding:8px;white-space:nowrap}body{font-size:16px}}
+@media(prefers-reduced-motion:reduce){#beat i,#turn.nudge{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0" role="img" aria-label="A speckled egg with something alive inside. Press Space to knock."></canvas>
 <header><h1 id="name">Knock back</h1><nav><button id="mute" aria-pressed="false">Sound on</button><button id="again" hidden>New egg</button></nav></header>
 <div id="foot">
+  <div id="turn" hidden></div>
   <div id="beat" aria-hidden="true"></div>
   <p id="say" aria-live="polite">Something is in there. Knock.</p>
-  <p id="why">Tap a rhythm on the shell, or use the space bar.</p>
+  <p id="why">Tap the egg a few times in any rhythm, then stop and listen.</p>
   <button id="send" hidden>Send its egg to a friend</button>
 </div>
 <script>
@@ -94,12 +99,12 @@ const SOLID_VS=`layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout
 uniform mat4 uVP,uM,uLVP;uniform vec3 uS,uA,uB,uC,uO;uniform float uR;uniform int uMode;
 out vec3 vW,vN,vO,vON;out vec2 vX;out vec4 vL;
 void main(){vec3 w,n;
- if(uMode==1){float t=aP.y;vec3 a=mix(uA,uB,t),b=mix(uB,uC,t);w=mix(a,b,t);vec3 g=normalize(b-a+vec3(1e-4,0,0));
-  vec3 s=normalize(cross(g,vec3(.31,.2,.93))),u=cross(s,g);n=s*aP.x+u*aP.z;w+=n*uR*(1.25-.5*t+.35*exp(-pow((t-.5)*7.,2.)));}
+ if(uMode==1||uMode==5){float t=aP.y;vec3 a=mix(uA,uB,t),b=mix(uB,uC,t);w=mix(a,b,t);vec3 g=normalize(b-a+vec3(1e-4,0,0));
+  vec3 s=normalize(cross(g,vec3(.31,.2,.93))),u=cross(s,g);n=s*aP.x+u*aP.z;w+=n*uR*(uMode==5?1.02-t:1.25-.5*t+.35*exp(-pow((t-.5)*7.,2.)));}
  else{w=(uM*vec4(aP*uS,1.)).xyz;n=normalize(mat3(uM)*(aN/uS));}
  vW=w;vN=n;vO=aP+uO;vON=aN;vX=aX;vL=uLVP*vec4(w,1.);gl_Position=uVP*vec4(w,1.);}`;
 const SOLID_FS=`in vec3 vW,vN,vO,vON;in vec2 vX;in vec4 vL;out vec4 o;
-uniform int uMode,uLegs;uniform vec3 uCol,uCol2,uA,uB,uRt,uUp,uEggC;uniform float uLid,uSeed,uSil;uniform vec2 uWob;uniform float uLen[8];
+uniform int uMode,uLegs;uniform vec3 uCol,uCol2,uA,uB,uRt,uUp,uEggC;uniform float uLid,uSeed,uSil;uniform vec2 uWob;uniform float uLen[8];uniform vec3 uPeek[6];
 ${SHADOW}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,d=b-a;return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.));}
 void main(){vec3 n=normalize(vN),v=normalize(uCam-vW),alb=uCol,em=vec3(0);float gloss=.15,sp=30.;
@@ -120,10 +125,12 @@ void main(){vec3 n=normalize(vN),v=normalize(uCam-vW),alb=uCol,em=vec3(0);float 
     s=min(s,min(seg(q,a1,b1)-.035,seg(q,b1,k*(r-.02)+vec2(-k.y,k.x)*.17)-.03));}
    float body=smoothstep(.05,-.03,s)*uSil;
    em+=uWarm*uGlow*face*(1.-.9*body)*alb*vec3(1.5,.8,.6);
+   for(int i=0;i<6;i++)if(uPeek[i].z>0.)em+=vec3(1.,.9,.6)*uGlow*uSil*face*smoothstep(uPeek[i].z,uPeek[i].z*.55,length(q-uPeek[i].xy));
    em+=uWarm*ln*(uGlow*2.6+.12*(1.-uDay));
    em+=uWarm*uGlow*.5*cr*smoothstep(.10,0.,e);
   }else if(kind<1.5){alb=vec3(.86,.72,.60);}else alb=vec3(.95,.90,.82);
  }else if(uMode==1){alb=mix(uCol,uCol2,.55*step(.5,fract(vX.x*4.)));gloss=.3;}
+ else if(uMode==5){alb=mix(uCol,uCol2,step(.5,fract(vX.x*5.)));gloss=.35;}
  else if(uMode==3){ // eye: uA gaze, uB outward
   vec3 q=normalize(vON);float c=dot(q,uA);alb=vec3(.97,.95,.90);
   alb=mix(alb,uCol2,smoothstep(.66,.70,c));alb=mix(alb,uCol2*.35,smoothstep(.66,.70,c)*smoothstep(.76,.68,c));alb=mix(alb,vec3(.012,.008,.016),smoothstep(.80,.83,c));
@@ -235,7 +242,7 @@ for(const t of['pointerup','touchend','click'])addEventListener(t,()=>{if(!ac||a
 const env=(g,a,d)=>{const e=ac.createGain(),t=ac.currentTime;e.gain.setValueAtTime(0.0001,t);e.gain.linearRampToValueAtTime(g,t+a);e.gain.exponentialRampToValueAtTime(.0001,t+a+d);e.connect(out);e.connect(verb);return e};
 const osc=(f0,f1,g,d,type='sine',a=.002)=>{if(!ac)return;const o=ac.createOscillator(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+a+d);o.connect(env(g,a,d));o.start();o.stop(t+a+d+.05)};
 const noise=(f,q,g,d,type='bandpass',f1=f)=>{if(!ac)return;const n=floor(ac.sampleRate*(d+.05)),b=ac.createBuffer(1,n,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=random()*2-1;const s=ac.createBufferSource(),k=ac.createBiquadFilter(),t=ac.currentTime;s.buffer=b;k.type=type;k.Q.value=q;k.frequency.setValueAtTime(f,t);k.frequency.exponentialRampToValueAtTime(f1,t+d);s.connect(k).connect(env(g,.002,d));s.start()};
-const sKnock=y=>{const f=330+y*110;osc(f,f*.55,.7,.13);osc(f*2.7,f*2.2,.16,.05);noise(2300,1.5,.5,.03)},sInside=g=>{osc(150,82,.95*g,.2);noise(420,1,.6*g,.06)},
+const sKnock=(y,k=1)=>{const f=330+y*110;osc(f,f*.55,.7*k,.13);osc(f*2.7,f*2.2,.16*k,.05);noise(2300,1.5,.5*k,.03)},sInside=g=>{osc(150,82,.95*g,.2);noise(420,1,.6*g,.06)},
  sCrack=()=>{for(let i=0;i<5;i++)setTimeout(()=>noise(2500+random()*3000,3,.35,.02+random()*.03),random()*220)},
  sNote=f=>{osc(f,f,.42,.5);osc(f*3.98,f*3.98,.12,.1);noise(900,1,.2,.03)},sPoof=()=>noise(300,.7,.9,.45,'lowpass',2600),
  sChirp=(f=620,up=1.5)=>{osc(f,f*up,.16,.13,'triangle',.02);setTimeout(()=>osc(f*up,f*up*.8,.13,.16,'triangle',.02),130)},
@@ -245,17 +252,19 @@ const sKnock=y=>{const f=330+y*110;osc(f,f*.55,.7,.13);osc(f*2.7,f*2.2,.16,.05);
 const PAL=[['#7a1f5c','#ff9ec4','#2b1b4d','#ffd23f','#2fa39a'],['#0d5c63','#8ff0d0','#e4572e','#ffb400','#f2a541'],['#a63c06','#ffc65c','#1d4e89','#5fd3bc','#4a86dd'],['#2a2a72','#8fa8ff','#f25f5c','#ffe066','#f7a994'],['#4a5d0a','#d9f06b','#7b2d8b','#ff7b54','#b28adf'],['#6b6b7a','#ffffff','#ffb300','#3ba7ff','#e5484d'],['#3b1c0d','#e09a68','#f4e4c1','#7fe0a0','#5fb3a3'],['#8a0f1f','#ff7a59','#123c3c','#d7ff5c','#f3b9c6']].map(p=>p.map(hex));
 const EYES=[0,[[0,14,.21]],[[-20,14,.14],[20,14,.14]],[[-25,8,.12],[25,8,.12],[0,34,.135]],[[-17,10,.13],[17,10,.13],[-42,26,.085],[42,26,.085]],[[0,10,.15],[-32,16,.105],[32,16,.105],[-16,40,.085],[16,40,.085]],[[-15,8,.12],[15,8,.12],[-39,16,.09],[39,16,.09],[-14,36,.085],[14,36,.085]]];
 const Q=30; // rhythms are stored in 30 ms steps, one character each
-const code=g=>`k-${g.gaps.length+1}${g.gaps.map(x=>x.toString(36)).join('')}-${g.eyes}${g.fur.toString(36)}${g.tall.toString(36)}-${g.gen}`;
-const decode=s=>{const m=/^#?k-([1-8])([0-9a-z]{0,7})-([1-6])([0-9a-z])([0-9a-z])-(\d{1,4})$/.exec(s||'');if(!m||m[2].length!==m[1]-1)return null;return{gaps:[...m[2]].map(c=>max(2,parseInt(c,36))),eyes:+m[3],fur:parseInt(m[4],36),tall:parseInt(m[5],36),gen:+m[6]}};
+const code=g=>`k-${g.gaps.length+1}${g.gaps.map(x=>x.toString(36)).join('')}-${g.eyes}${g.fur.toString(36)}${g.tall.toString(36)}${g.horns}${g.look.map(x=>x.toString(36)).join('')}-${g.gen}`;
+const decode=s=>{const m=/^#?k-([1-8])([0-9a-z]{0,7})-([1-6])([0-9a-z])([0-9a-z])(?:([0-8])([0-9a-z]{0,5}))?-(\d{1,4})$/.exec(s||'');if(!m||m[2].length!==m[1]-1)return null;return{gaps:[...m[2]].map(c=>max(2,parseInt(c,36))),eyes:+m[3],fur:parseInt(m[4],36),tall:parseInt(m[5],36),horns:+(m[6]||0),look:[...(m[7]||'')].map(c=>parseInt(c,36)),gen:+m[8]}};
 const quant=t=>t.slice(1).map((x,i)=>clamp(Math.round((x-t[i])/Q),2,35));
 const makeGenome=(ph,sent)=>{let gaps=quant(ph[0].t),kept=0;
  if(sent){const a=[...sent.gaps,8],k=Math.ceil((sent.gaps.length+1)/2),mine=gaps.length?gaps.slice(-floor((gaps.length+1)/2)):[8];kept=k;gaps=[...a.slice(0,k),...mine].slice(0,7)}
  const g3=quant(ph[2].t),avg=g3.length?g3.reduce((a,b)=>a+b)/g3.length:12,hs=ph.flatMap(p=>p.h);
- return{gaps,eyes:clamp(ph[1].t.length,1,6),fur:Math.round(clamp((avg-4)/20)*35),tall:Math.round(clamp(hs.reduce((a,b)=>a+b)/hs.length*.6+.5)*35),gen:sent?sent.gen+1:1,kept}};
+ return{gaps,eyes:clamp(ph[1].t.length,1,6),fur:Math.round(clamp((avg-4)/20)*35),tall:Math.round(clamp(hs.reduce((a,b)=>a+b)/hs.length*.6+.5)*35),horns:clamp(ph[2].t.length,1,8),look:quant(ph[1].t).slice(0,5),gen:sent?sent.gen+1:1,kept}};
 const body=g=>{const n=g.gaps.length+1,avg=g.gaps.length?g.gaps.reduce((a,b)=>a+b)/g.gaps.length:14,L=[...g.gaps,avg].map(x=>clamp((x-3)/22)),t=g.tall/35,f=g.fur/35;
  const pal=PAL[(g.gaps.reduce((a,b)=>a*3+b,n)+g.fur+g.eyes*5)%PAL.length],w=mix(.56,.43,t),h=mix(.42,.58,t);
  const dir=(y,p)=>{y*=PI/180;p*=PI/180;return[sin(y)*cos(p),sin(p),cos(y)*cos(p)]};
- return{n,L,pal,S:[w,h,w],hair:mix(.12,.31,f),droop:mix(-.1,1.15,f),mess:mix(1.1,.55,f),cy:.44+h+.3*(L.reduce((a,b)=>a+b)/n),eyes:EYES[g.eyes].map(e=>({d:dir(e[0],e[1]),r:e[2]})),mouth:dir(0,-17)}};
+ const lm=g.look.length?g.look.reduce((a,b)=>a+b)/g.look.length:1,big=EYES[g.eyes].map((_,i)=>clamp(pow((g.look[i]??lm)/lm,.7),.6,1.18));
+ const horns=[];for(let i=0;i<floor(g.horns/2);i++)for(const k of[-1,1]){const a=(34+i*17)*PI/180;horns.push([k*sin(a),cos(a),-.12])}if(g.horns%2)horns.push(dir(0,56));
+ return{n,L,pal,horns:horns.map(norm),S:[w,h,w],hair:mix(.12,.31,f),droop:mix(-.1,1.15,f),mess:mix(1.1,.55,f),cy:.44+h+.3*(L.reduce((a,b)=>a+b)/n),eyes:EYES[g.eyes].map((e,i)=>({d:dir(e[0],e[1]),r:e[2]*big[i]})),mouth:dir(0,-17)}};
 const nameOf=g=>{const S=[['ti','pa','ki','bi','ta','pi','ke','di'],['do','mo','lu','bo','nu','ro','mu','lo'],['boom','noo','wawa','bloo','moom','zoo','hoo','goom']];let s=[...g.gaps,g.gaps[0]??20].slice(0,4).map((x,i)=>S[x<8?0:x<15?1:2][(i*3+x)%8]).join('');return s[0].toUpperCase()+s.slice(1)};
 
 /* ───────── state ───────── */
@@ -263,20 +272,25 @@ let T=0,phase,round,rec,phr,ev,hits,sent,G,B,C,talk,idleAt,day,dayTo,glow,sil,ti
 const cam={yaw:.25,pitch:.2,dist:6.6,ty:1.02},camTo={yaw:.25,pitch:.2,dist:6.6,ty:1.02};
 const say=(a,b='')=>{$('say').textContent=a;$('why').textContent=b};
 const beat=(gap,its,fresh)=>{const b=$('beat');if(fresh||b.classList.contains('its')!==its){b.textContent='';b.classList.toggle('its',its);gap=0}const i=document.createElement('i');i.style.marginLeft=(b.childElementCount?clamp(gap*60,4,54):0)+'px';b.append(i)};
+let turnNow;
+const turn=()=>{const yours=phase==='listen',t=yours?`Your turn, ${round+1} of 3`:phase==='answer'&&round<2?'Its turn':'';if(t===turnNow)return;turnNow=t;const e=$('turn');e.hidden=!t;e.textContent=t;e.className=yours?'yours':''};
+const wait=()=>{if(round>1)return;const e=$('turn');e.classList.remove('nudge');void e.offsetWidth;e.classList.add('nudge');$('why').textContent='Wait for it to finish, then knock.'};
 const ripple=(x,z,r=.7)=>{rip[ripI++%8]={x,z,t:T,r}};
 const at=(t,f)=>ev.push({t:T+t,f});
+const START='Tap the egg a few times in any rhythm, then stop and listen.'+(matchMedia('(pointer:coarse)').matches?'':' You can use the space bar too.');
 const reset=()=>{phase='listen';round=0;rec={t:[],h:[]};phr=[];ev=[];hits=[];sent=decode(location.hash);G=B=C=null;talk=null;idleAt=T+1.6;day=dayTo=1;glow=sil=0;tilt=[0,0];tiltV=[0,0];bgTo=hex('#e8573f');rip=[];lastAsk=0;
  shards.forEach(s=>Object.assign(s,{p:[0,0,0],v:[0,0,0],q:Q0,w:[0,0,0],push:0,sleep:0}));Object.assign(camTo,{ty:1.02,pitch:.2,dist:6.6});
  $('foot').classList.remove('small');$('name').textContent='Knock back';$('again').hidden=$('send').hidden=true;$('beat').textContent='';cv.setAttribute('aria-label','A speckled egg with something alive inside. Press Space to knock.');
- sent?say('Someone sent you this egg.','That knock inside is theirs. Tap the shell and answer it.'):say('Something is in there. Knock.','Tap a rhythm on the shell, or use the space bar.')};
+ sent?say('Someone sent you this egg.','That knock inside is theirs. Tap the egg in your own rhythm, then stop and listen.'):say('Something is in there. Knock.',START)};
 
 /* ───────── egg ───────── */
 const eggC=()=>[tilt[0]*.9,1.05,-tilt[1]*.9];
 const eggQ=()=>qmul(qaxis([0,0,1],-tilt[0]),qaxis([1,0,0],-tilt[1]));
 const crackHit=(d,r)=>{if(hits.length<14)hits.push({d,r:.02,to:r});else{const h=hits[floor(random()*14)];h.to=max(h.to,r)}};
 const nudge=(d,f)=>{tiltV[0]+=d[0]*f;tiltV[1]-=d[2]*f};
-const knock=(d,now=performance.now())=>{audio();sKnock(d[1]);nudge(d,-1.1);const p=add(egg(d),[0,1.05,0]);puff(p,5,.5,[.6,.85,.8],.4,.03,.1);ripple(0,0,1.7);
- if(phase!=='listen')return;const t=rec.t,g=t.length?(now-t[t.length-1])/1000:0;
+const knock=(d,now=performance.now())=>{audio();const mine=phase==='listen';sKnock(d[1],mine?1:.22);nudge(d,mine?-1.1:-.3);if(!mine)return wait();ev=[]; // the egg goes quiet the moment you knock
+ const p=add(egg(d),[0,1.05,0]);puff(p,5,.5,[.6,.85,.8],.4,.03,.1);ripple(0,0,1.7);
+ const t=rec.t;$('why').textContent=t.length?'Keep going, or stop and it will answer.':'Tap again to build a rhythm.';const g=t.length?(now-t[t.length-1])/1000:0;
  beat(g,false,!t.length);t.push(now);rec.h.push(d[1]);rec.end=T+1.05;crackHit(d,.22+.12*round);if(round)sCrack();
  if(t.length===1&&talk)talk=null;if(t.length>=8)rec.end=T+.5};
 const thump=(s,d)=>{sInside(s);glow=max(glow,.95*s+.12*round);nudge(d,1.5*s);ripple(0,0,1.4);shards.forEach(k=>{const q=exp(-pow(len(sub(k.s,d))/.55,2));k.push=max(k.push,q*s*(.025+.025*round))});if(round)sCrack()};
@@ -284,9 +298,10 @@ const front=()=>norm([sin(cam.yaw)+(random()-.5)*.9,(random()-.5)*.9,cos(cam.yaw
 const replay=(gaps,delay,s=1,show=true)=>{let t=delay;[0,...gaps].forEach((g,i)=>{t+=g;at(t,()=>{const d=front();thump(s,d);if(show)beat(g,true,!i);if(s>.8)crackHit(d,.2+.13*round)})});return t};
 const spread=k=>hits.forEach(h=>h.to=max(h.to,k*(.8+random()*.4)));
 const ended=()=>{const p=rec;rec={t:[],h:[]};phr.push(p);phase='answer';const g=quant(p.t).map(x=>x*Q/1000);
- if(round===0){sil=.0;say('It heard you.');const t=replay(g,.75);at(.7,()=>sil=1);at(t+.8,()=>{spread(.5);dayTo=.72;round=1;phase='listen';idleAt=T+9;say('It knows your knock.','Now give it a different one.')})}
- else if(round===1){say('Listen.');const t=replay([...g,...(g.length?[.16,.16]:[.4,.16])],.6);at(t+.7,()=>{spread(.85);dayTo=.42;round=2;phase='listen';idleAt=T+9;say('It added a bit of its own.','One last knock. Fast or slow, it matters.')})}
+ if(round===0){sil=.0;say('It heard you.','Listen. It is knocking back.');const t=replay(g,.75);at(.7,()=>sil=1);at(t+.8,()=>{spread(.5);dayTo=.72;round=1;phase='listen';idleAt=T+9;grew();say('Something grew in there.','It knows your knock. Tap a different rhythm, then stop.')})}
+ else if(round===1){say('Listen.','It may add something of its own.');const t=replay([...g,...(g.length?[.16,.16]:[.4,.16])],.6);at(t+.7,()=>{spread(.85);dayTo=.42;round=2;phase='listen';idleAt=T+9;grew();say('Now something is looking back.','Tap one last rhythm. Fast or slow, once or many, it all counts.')})}
  else{G=makeGenome(phr,sent);B=body(G);say('It stopped.');dayTo=.07;at(2.3,()=>{thump(.7,front());say('')});at(3.2,()=>thump(1,front()));at(3.7,()=>{thump(1.2,front());spread(2.2);if(!calm)shake=.5});at(4.1,()=>glow=1.6);at(4.75,hatch)}};
+const grew=()=>{glow=1.5;nudge(front(),1.2);osc(190,330,.4,.35,'triangle',.05);setTimeout(()=>osc(260,460,.3,.3,'triangle',.04),180)};
 const hatch=()=>{phase='hatch';sBurst();glow=2.6;dayTo=1;bgTo=B.pal[4];if(!calm)shake=1;hits=[];puff([0,1,0],110,3.2,[1,.85,.5],1.1,.05,1.6);
  const q=eggQ();shards.forEach((s,i)=>{const o=qrot(q,s.c);s.p=[o[0],o[1]+1.05,o[2]];s.q=q;const up=s.s[1];s.v=add(mul(norm([s.s[0]+.001,0,s.s[2]]),(2.1+random()*2)*(1-.55*max(0,-up))),[0,1.6+2.4*max(0,up)+random(),0]);s.w=[(random()-.5)*14,(random()-.5)*14,(random()-.5)*14]});
  const n=B.n;C={t0:T,x:0,z:0,vx:0,vz:0,yaw:cam.yaw,y:0,vy:0,sq:-.35,sqv:0,rise:.35,hair:.02,hairV:0,hairTo:.03,lag:[0,0,0],prev:null,mouth:0,mouthTo:0,purr:0,goal:null,taps:[],dance:[],gaze:[0,0,1],next:T+16,
@@ -298,10 +313,11 @@ const hatch=()=>{phase='hatch';sBurst();glow=2.6;dayTo=1;bgTo=B.pal[4];if(!calm)
  at(2.3+B.eyes.length*.24,()=>{chirp();C.sqv=4;phase='play';reveal()});
  at(3.6+B.eyes.length*.24,()=>dance(myBeat()))};
 const words=['','one','two','three','four','five','six','seven','eight'],cap=s=>s[0].toUpperCase()+s.slice(1),pl=(n,w)=>`${words[n]} ${w}${n>1?'s':''}`;
-const reveal=()=>{$('beat').textContent='';$('foot').classList.add('small');const nm=nameOf(G),e=phr[1].t.length,a=G.kept?`${cap(pl(B.n,'leg'))}: ${words[min(G.kept,B.n)]} from the knock you were sent, the rest from yours.`:`${cap(pl(B.n,'knock'))} made ${pl(B.n,'leg')}${B.n>2?', longer where you paused':''}.`;
- $('name').textContent=nm;say(`${nm} is made of your knocks.`,`${a} ${e>6?'A long second knock':cap(words[e])} gave it ${pl(G.eyes,'eye')}. ${G.fur>20?'A slow finish grew long fur.':G.fur>8?'A steady finish grew medium fur.':'A quick finish grew short, spiky fur.'}`);
- $('again').hidden=$('send').hidden=false;cv.setAttribute('aria-label',`${nm}, a furry creature with ${pl(B.n,'leg')} and ${pl(G.eyes,'eye')}. Press Space to tap a rhythm for it to copy.`);
- at(13,()=>say('Stroke it. Poke it. Tap a beat on the floor.','It copies any rhythm you play. Drag the background to look around.'))};
+const reveal=()=>{$('beat').textContent='';$('foot').classList.add('small');const nm=nameOf(G),e=phr[1].t.length,h=G.horns,hs=pl(h,'horn'),f=G.fur>20?'long':G.fur>8?'medium':'short, spiky';
+ const a=G.kept?`${cap(pl(B.n,'leg'))}: ${words[min(G.kept,B.n)]} from the knock you were sent, the rest from yours.`:`${cap(pl(B.n,'knock'))} made ${pl(B.n,'leg')}${B.n>2?', longer where you paused':''}.`;
+ $('name').textContent=nm;say(`${nm} is made of your knocks.`,`${a} ${e>6?'A long second rhythm':cap(words[e])} made ${pl(G.eyes,'eye')}${G.eyes>2?', sized by your pauses':''}. ${cap(words[h])} at the end made ${hs} and ${f} fur.`);
+ $('again').hidden=$('send').hidden=false;cv.setAttribute('aria-label',`${nm}, a furry creature with ${pl(B.n,'leg')}, ${pl(G.eyes,'eye')} and ${hs}. Press Space to tap a rhythm for it to copy.`);
+ at(10,()=>say('Now play with it.','Stroke its fur. Poke an eye. Tap the floor once to call it over, or tap a beat for it to copy. Drag to look around.'))};
 
 /* ───────── creature ───────── */
 const myBeat=()=>G.gaps.map(x=>x*Q/1000);
@@ -327,7 +343,7 @@ const live=dt=>{const c=C,age=T-c.t0;
   if(!c.goal){c.vx*=exp(-dt*9);c.vz*=exp(-dt*9)}
   let dy=(want-c.yaw)%(2*PI);if(dy>PI)dy-=2*PI;if(dy<-PI)dy+=2*PI;c.yaw+=dy*(1-exp(-dt*4));
   if(T>c.next&&!c.goal&&!c.taps.length)dance(myBeat());
-  if(c.taps.length&&T>c.tapEnd){const t=c.taps;c.taps=[];if(t.length>1){say('Your beat, its feet.');dance(quant(t).map(x=>x*Q/1000))}}}
+  if(c.taps.length&&T>c.tapEnd){const t=c.taps;c.taps=[];if(t.length>1){say('Your beat, its feet.','Try a longer beat, or tap the floor once to call it over.');dance(quant(t).map(x=>x*Q/1000))}}}
  c.x+=c.vx*dt;c.z+=c.vz*dt;
  // feet: step when stretched, or stamp on the beat
  let moving=c.feet.filter(f=>f.k<1).length;
@@ -379,7 +395,7 @@ $('send').onclick=async()=>{const k=code(G),framed=window.self!==window.top;loca
 addEventListener('hashchange',()=>{if(!(G&&location.hash==='#'+code(G)))reset()});
 
 /* ───────── simulate ───────── */
-const sim=dt=>{T+=dt;const due=ev.filter(e=>e.t<=T);ev=ev.filter(e=>e.t>T);due.sort((a,b)=>a.t-b.t).forEach(e=>e.f());
+const sim=dt=>{T+=dt;turn();const due=ev.filter(e=>e.t<=T);ev=ev.filter(e=>e.t>T);due.sort((a,b)=>a.t-b.t).forEach(e=>e.f());
  if(phase==='listen'){if(rec.t.length&&T>rec.end)ended();else if(!rec.t.length&&T>idleAt&&!ev.length){const g=sent?sent.gaps.map(x=>x*Q/1000):[[.28],[.2,.2],[.5]][floor(random()*3)];const t=replay(g,0,sent?.75:.45,!!sent);idleAt=T+t+(sent?3.2:4.5)}}
  day=mix(day,dayTo,1-exp(-dt*(phase==='hatch'?1.1:1.8)));glow*=exp(-dt*(phase==='hatch'||phase==='play'?1.3:4.2));bg=lerp3(bg,bgTo,1-exp(-dt*1.6));
  for(let k=0;k<2;k++){tiltV=tiltV.map((v,i)=>v+(-tilt[i]*130-v*5)*dt/2);tilt=tilt.map((v,i)=>clamp(v+tiltV[i]*dt/2,-.22,.22))}
@@ -389,8 +405,9 @@ const sim=dt=>{T+=dt;const due=ev.filter(e=>e.t<=T);ev=ev.filter(e=>e.t>T);due.s
  for(const k in cam)cam[k]=mix(cam[k],camTo[k],1-exp(-dt*(k==='yaw'||k==='pitch'?9:2.5)))};
 
 /* ───────── draw ───────── */
+const peek=()=>{const o=new Float32Array(18);if(phr.length>1)EYES[clamp(phr[1].t.length,1,6)].forEach((e,i)=>o.set([sin(e[0]*PI/180)*.36,sin(e[1]*PI/180)*.36,e[2]*.42],i*3));return o};
 const drawSolids=P=>{const depth=P===Pdepth,D=(m,o)=>{put(P,{uS:[1,1,1],uM:I4,uO:[0,0,0],...o});gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.n)};
- if(!C){const q=eggQ(),wob=[sin(T*3)*.03+tilt[0]*1.2,cos(T*2.3)*.03];put(P,{uLegs:phr.length?min(phr[0].t.length,8):0,uLen:phr.length?[...quant(phr[0].t).map(x=>clamp((x-3)/22)),.4,...Array(8).fill(0)].slice(0,8):Array(8).fill(0),uSil:sil,uWob:wob});
+ if(!C){const q=eggQ(),wob=[sin(T*3)*.03+tilt[0]*1.2,cos(T*2.3)*.03];put(P,{uLegs:phr.length?min(phr[0].t.length,8):0,uLen:phr.length?[...quant(phr[0].t).map(x=>clamp((x-3)/22)),.4,...Array(8).fill(0)].slice(0,8):Array(8).fill(0),uSil:sil,uWob:wob,uPeek:peek()});
   shards.forEach(s=>{const o=qrot(q,mul(add(s.c,mul(s.s,s.push)),1));D(s.mesh,{uMode:0,uM:rigid(q,[o[0],o[1]+1.05,o[2]]),uO:s.c})});if(!depth)D(ball,{uMode:6,uM:rigid(q,[0,1.05,0]),uS:[.66,.93,.66]});return}
  put(P,{uSil:0,uLegs:0});shards.forEach(s=>D(s.mesh,{uMode:0,uM:rigid(s.q,s.p),uO:s.c}));
  const bq=bodyQ(),bp=bodyP(),bs=bodyS(),[root,tip,leg,iris]=B.pal,k=depth?C.hair*.45:0;
@@ -398,9 +415,10 @@ const drawSolids=P=>{const depth=P===Pdepth,D=(m,o)=>{put(P,{uS:[1,1,1],uM:I4,uO
  C.feet.forEach((f,i)=>{const n=B.n===1,hip=add(bp,qrot(bq,n?[0,-bs[1]*.8,0]:[sin(f.a)*bs[0]*.6,-bs[1]*.6,cos(f.a)*bs[2]*.6])),ft=add(f.p,[0,.09,0]),o=[sin(C.yaw+f.a),0,cos(C.yaw+f.a)],l=B.L[i],r=C.rise,knee=n?add(lerp3(hip,ft,.5),mul(RT,-C.sq*.8)):add(lerp3(hip,ft,.5),[o[0]*(.42+.4*l)*r,(.35+1.0*l)*r+f.lift*.7,o[2]*(.42+.4*l)*r]);
   D(tube,{uMode:1,uA:hip,uB:knee,uC:ft,uR:.042,uCol:leg,uCol2:lerp3(leg,[1,1,1],.5)});
   D(ball,{uMode:2,uM:rigid(qaxis([0,1,0],n?C.yaw:C.yaw+f.a*.45),add(f.p,[0,.06,0])),uS:[.1,.07,.145],uCol:leg})});
+ const hg=ss(1,1.6,T-C.t0),hl=(C.hair*.95+.2)*hg;if(hg>0)B.horns.forEach(d=>{const w=qrot(bq,d),b=add(bp,qrot(bq,[d[0]*bs[0]*.9,d[1]*bs[1]*.9,d[2]*bs[2]*.9]));D(tube,{uMode:5,uA:b,uB:add(b,mul(w,hl*.6)),uC:add(add(b,mul(w,hl)),[0,hl*.28,0]),uR:.062,uCol:iris,uCol2:lerp3(iris,[1,1,1],.6)})});
  const gz=C.gaze;B.eyes.forEach((e,i)=>{const wide=1+.12*max(0,C.sq*3)+(touch.on?0:.0),r=e.r*wide*clamp((T-C.t0-.9)*3);if(r<=0)return;D(ball,{uMode:3,uM:rigid(bq,add(bp,qrot(bq,[e.d[0]*bs[0]*.98,e.d[1]*bs[1]*.98,e.d[2]*bs[2]*.98]))),uS:[r,r,r],uCol:lerp3(root,tip,.4),uCol2:iris,uA:norm(lerp3(gz,e.d,.25)),uB:e.d,uLid:clamp(C.lid[i])})});
  if(C.hair>.05){const m=B.mouth;D(ball,{uMode:4,uM:rigid(bq,add(bp,qrot(bq,[0,m[1]*bs[1],m[2]*bs[2]+.015]))),uS:[.055+.012*C.mouth,.012+.055*C.mouth,.04]})}};
-const draw=()=>{const portrait=max(1,.92/(W/H)),dist=cam.dist*portrait,cp=cos(cam.pitch),jig=shake*.05,tx=C?C.x*.35:0,tz=C?C.z*.35:0,t=[tx+(random()-.5)*jig,cam.ty-.12+(random()-.5)*jig,tz];
+const draw=()=>{const portrait=max(1,.92/(W/H)),dist=cam.dist*portrait,cp=cos(cam.pitch),jig=shake*.05,tx=C?C.x*.35:0,tz=C?C.z*.35:0,t=[tx+(random()-.5)*jig,cam.ty-.12-(C?0:.3*ss(780,620,H)*(W<H))+(random()-.5)*jig,tz];
  eye=add(t,[sin(cam.yaw)*cp*dist,sin(cam.pitch)*dist,cos(cam.yaw)*cp*dist]);const V=look(eye,t);RT=[V[0],V[4],V[8]];UP=[V[1],V[5],V[9]];FW=[-V[2],-V[6],-V[10]];
  const f=1/Math.tan(FOV/2),n=.5,z=60,VP=mm([f*H/W,0,0,0,0,f,0,0,0,0,(z+n)/(n-z),-1,0,0,2*z*n/(n-z),0],V);
  const hv=new Float32Array(56);hits.forEach((h,i)=>hv.set([...h.d,h.r],i*4));const gp=C?[C.x,.9,C.z]:[0,1.05,0];

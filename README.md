@@ -5,8 +5,8 @@ Something is inside the egg. Knock, and it knocks back.
 A 3D browser toy where rhythm becomes anatomy. After three exchanges the egg hatches, and the creature is built from what you played:
 
 - each knock in your first rhythm grows a leg, and longer pauses make longer legs
-- your second rhythm sets the number of eyes
-- your third sets the length of the fur
+- each knock in your second grows an eye, and its pauses set the eye sizes
+- each knock in your third grows a horn, and its speed sets the length of the fur
 - its name is your first rhythm in syllables
 
 Then stroke it, poke it, or tap a beat on the floor for it to copy. Send its egg to a friend and their knocks finish the next creature.
